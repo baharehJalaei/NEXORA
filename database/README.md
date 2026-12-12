@@ -30,9 +30,9 @@ Run these commands from the repository root.
 
    psql -U postgres -d postgres -f database/bootstrap/02_create_database.sql
 
-4. Verify the database:
+4. Verify the database from PowerShell:
 
-   psql -U postgres -d postgres -c "\\l nexora_db"
+   psql -U postgres -d postgres -c "SELECT datname, pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = 'nexora_db';"
 
 5. Verify application-role connectivity:
 
