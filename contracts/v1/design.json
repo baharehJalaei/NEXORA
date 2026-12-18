@@ -1,0 +1,42 @@
+{
+  "schema_version": "0.1.0",
+  "status": "draft",
+  "environment": "synthetic",
+  "modules": {
+    "core": {"required": [], "optional": []},
+    "soc": {"required": ["core"], "optional": ["pentest", "grc", "hardening"]},
+    "hardening": {"required": ["core"], "optional": ["pentest", "grc", "soc"]},
+    "pentest": {"required": ["core"], "optional": ["grc", "hardening", "soc"]},
+    "grc": {"required": ["core"], "optional": ["soc", "pentest", "hardening"]},
+    "ai": {"required": ["core"], "optional": ["soc", "hardening", "pentest", "grc"]}
+  },
+  "profiles": {
+    "core": ["core"], "soc": ["core","soc"], "hardening": ["core","hardening"],
+    "pentest": ["core","pentest"], "grc": ["core","grc"],
+    "integrated": ["core","soc","hardening","pentest","grc"]
+  },
+  "field_examples": {
+    "asset.status": {"mode": "api", "sources": {"SRC-ASSET": 1}},
+    "service.description": {"mode": "manual", "sources": {}},
+    "service.owner": {"mode": "hybrid", "sources": {"SRC-SVC": 1,"SRC-ASSET": 2}}
+  },
+  "group_policy_examples": [
+    {"group":"soc_analysts","effect":"allow","module":"soc","action":"read","scope":"SVC-001","fields":["asset.status","service.owner"]},
+    {"group":"restricted","effect":"deny","module":"soc","action":"read","scope":"SVC-001","fields":["service.owner"]},
+    {"group":"service_owners","effect":"allow","module":"core","action":"write","scope":"SVC-001","fields":["service.description","asset.status"]}
+  ],
+  "action_gate": {
+    "required_lab_cases": ["health","compatibility","performance","rollback"],
+    "required_environment": "lab",
+    "required_approval": {"type":"human", "decision":"approved"},
+    "closure": {"retest":"pass","verification":"pass","monitoring":"confirmed","decision":"approved"}
+  },
+  "handoff_types": [
+    {"from":"soc","to":"pentest","required_types":["incident","asset","service"]},
+    {"from":"pentest","to":"grc","required_types":["finding","evidence","service"]},
+    {"from":"grc","to":"hardening","required_types":["risk","remediation","asset"]},
+    {"from":"hardening","to":"pentest","required_types":["change","approval","retest"]},
+    {"from":"pentest","to":"soc","required_types":["retest","finding","report"]}
+  ],
+  "knowledge": {"provider":"cognia","rag_parallel":false,"ai_is_decision_maker":false,"api_contract_status":"not_received"}
+}
