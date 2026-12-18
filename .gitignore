@@ -1,0 +1,1 @@
+# Local secrets and runtime artifacts\n.env\n.env.*\n!.env.example\n*.pem\n*.key\nsecrets/\nlocal-data/\n*.dump\n*.log\n__pycache__/\n.venv/\nnode_modules/\ndist/\nbuild/\n.vscode/\n.idea/\n

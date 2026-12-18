@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "DEMO-SEC-001",
+  "environment": "synthetic",
+  "as_of": "2026-12-18T10:30:00Z",
+  "description": "نمونه کاملاً ساختگی برای توسعه؛ هیچ آزمون یا اقدام واقعی انجام نشده است.",
+  "sources": [
+    {"id":"SRC-ASSET","kind":"asset_inventory","provider":"mock-inventory","freshness_seconds":3600},
+    {"id":"SRC-SVC","kind":"service_catalog","provider":"mock-catalog","freshness_seconds":86400},
+    {"id":"SRC-SIEM","kind":"security_alert","provider":"mock-siem","freshness_seconds":300},
+    {"id":"SRC-MON","kind":"metrics","provider":"mock-monitoring","freshness_seconds":300},
+    {"id":"SRC-ASSESS","kind":"assessment_result","provider":"mock-assessment","freshness_seconds":86400}
+  ],
+  "records": [
+    {"id":"SVC-001","type":"service","source_id":"SRC-SVC","external_id":"demo-portal","received_at":"2026-12-18T09:00:00Z","data":{"name":"پرتال سازمانی نمونه","status":"active","criticality":"high","owner_role":"service_owner"}},
+    {"id":"SVC-002","type":"service","source_id":"SRC-SVC","external_id":"demo-identity","received_at":"2026-12-18T09:00:00Z","data":{"name":"سرویس هویت نمونه","status":"active","criticality":"high","owner_role":"service_owner"}},
+    {"id":"AST-001","type":"asset","source_id":"SRC-ASSET","external_id":"demo-web-01","received_at":"2026-12-18T10:00:00Z","data":{"name":"demo-web-01.example.invalid","category":"linux_server","ip":"192.0.2.10","status":"active","service_ids":["SVC-001"],"owner_role":"hardening_engineer"}},
+    {"id":"AST-002","type":"asset","source_id":"SRC-ASSET","external_id":"demo-id-01","received_at":"2026-12-18T10:00:00Z","data":{"name":"demo-id-01.example.invalid","category":"application","ip":"192.0.2.20","status":"active","service_ids":["SVC-002"],"owner_role":"service_owner"}},
+    {"id":"AST-003","type":"asset","source_id":"SRC-ASSET","external_id":"demo-db-01","received_at":"2026-12-18T10:00:00Z","data":{"name":"demo-db-01.example.invalid","category":"database","ip":"192.0.2.30","status":"inactive","service_ids":["SVC-001"],"owner_role":"service_owner"}},
+    {"id":"ALT-001","type":"alert","source_id":"SRC-SIEM","external_id":"mock-alert-0001","received_at":"2026-12-18T10:28:00Z","data":{"name":"هشدار افزایش غیرعادی درخواست و ضعف پیکربندی احتمالی","asset_id":"AST-001","service_id":"SVC-001","index":"mock-security-events","query_ref":"SIM-QUERY-001","severity":"high","observed_at":"2026-12-18T10:27:00Z","suspected_source_ip":"198.51.100.27","source_share_percent":62,"evidence_id":"EVD-001"}},
+    {"id":"MET-001","type":"traffic_summary","source_id":"SRC-MON","external_id":"mock-traffic-0001","received_at":"2026-12-18T10:29:00Z","data":{"asset_id":"AST-001","service_id":"SVC-001","window_seconds":3600,"current_count":1600,"month_comparable_hour_mean":1000,"previous_day_same_hour_count":1200,"previous_hour_count":800,"delta_month_percent":60,"delta_previous_day_percent":33.33,"delta_previous_hour_percent":100,"evidence_id":"EVD-002"}},
+    {"id":"FND-001","type":"finding","source_id":"SRC-ASSESS","external_id":"mock-finding-0001","received_at":"2026-12-18T10:20:00Z","data":{"name":"پشتیبانی ناخواسته از نسخه قدیمی پروتکل رمزنگاری در آزمایش فرضی","asset_id":"AST-001","service_id":"SVC-001","severity":"high","evidence_id":"EVD-003","status":"sample_confirmed","authorization_id":"AUTH-001"}}
+  ],
+  "relations": [
+    {"from":"SVC-001","to":"SVC-002","type":"depends_on"},
+    {"from":"SVC-001","to":"AST-001","type":"runs_on"},
+    {"from":"SVC-002","to":"AST-002","type":"runs_on"},
+    {"from":"SVC-001","to":"AST-003","type":"historical_dependency"}
+  ],
+  "objects": [
+    {"id":"EVD-001","type":"evidence","label":"خلاصه هشدار نمونه","refs":["AST-001","SVC-001"],"synthetic":true},
+    {"id":"EVD-002","type":"evidence","label":"خلاصه سری زمانی نمونه","refs":["AST-001","SVC-001"],"synthetic":true},
+    {"id":"AUTH-001","type":"authorization","scope":["AST-001"],"synthetic":true,"status":"sample_only","refs":["AST-001"]},
+    {"id":"EVD-003","type":"evidence","label":"شاهد فرضی ارزیابی، نه نتیجه اسکن واقعی","refs":["AST-001","AUTH-001"],"synthetic":true},
+    {"id":"RUN-001","type":"automation_run","level":"L1","status":"simulated","action":"read_only_context_collection","refs":["ALT-001","MET-001","EVD-001","EVD-002"],"synthetic":true},
+    {"id":"AI-001","type":"ai_recommendation","status":"mock_not_executed","model":"none-mock-placeholder","knowledge_source":"cognia-adapter-placeholder","confidence":null,"uncertainty":"داده ساختگی؛ مدل اجرا نشده است.","refs":["RUN-001","EVD-001","EVD-002"],"synthetic":true},
+    {"id":"DEC-001","type":"human_decision","status":"sample_only","decision":"request_authorized_assessment","owner_role":"soc_lead","refs":["ALT-001","AI-001"],"synthetic":true},
+    {"id":"INC-001","type":"incident","status":"sample_open","refs":["ALT-001","DEC-001","AST-001","SVC-001"],"synthetic":true},
+    {"id":"ENG-001","type":"engagement","status":"sample_authorized","refs":["INC-001","AUTH-001","AST-001","FND-001"],"synthetic":true},
+    {"id":"CTL-001","type":"control","label":"کنترل داخلی نمونه: جلوگیری از پیکربندی رمزنگاری قدیمی","refs":["SVC-001"],"synthetic":true},
+    {"id":"RSK-001","type":"risk","status":"sample_treatment_required","owner_role":"risk_owner","refs":["FND-001","CTL-001","SVC-001"],"synthetic":true},
+    {"id":"GAP-001","type":"configuration_gap","status":"sample_open","refs":["FND-001","AST-001","CTL-001"],"synthetic":true},
+    {"id":"REM-001","type":"remediation","status":"sample_planned","refs":["RSK-001","GAP-001","FND-001"],"synthetic":true},
+    {"id":"PKG-001","type":"hardening_package","status":"sample_only","version":"1.0","refs":["REM-001","AST-001"],"synthetic":true},
+    {"id":"LAB-001","type":"lab_run","status":"sample_not_executed","fidelity":null,"cases":[{"name":"سازگاری و سلامت","result":"not_run"},{"name":"کارایی","result":"not_run"},{"name":"بازگشت","result":"not_run"}],"refs":["PKG-001"],"synthetic":true},
+    {"id":"APR-001","type":"approval","status":"pending","owner_role":"service_owner","refs":["LAB-001","REM-001"],"synthetic":true},
+    {"id":"CHG-001","type":"change","status":"blocked_pending_approval","refs":["APR-001","PKG-001","REM-001"],"synthetic":true},
+    {"id":"RET-001","type":"retest","status":"not_run","refs":["CHG-001","FND-001","ENG-001"],"synthetic":true},
+    {"id":"REP-001","type":"report","status":"sample_draft","refs":["INC-001","FND-001","RSK-001","REM-001","LAB-001","APR-001","CHG-001","RET-001"],"synthetic":true}
+  ],
+  "handoffs": [
+    {"from_module":"soc","to_module":"pentest","objects":["INC-001","AST-001","SVC-001","AUTH-001"],"acceptance":"محدوده و مجوز الزام است؛ مجوز نمونه مجوز واقعی نیست."},
+    {"from_module":"pentest","to_module":"grc","objects":["FND-001","EVD-003","CTL-001","SVC-001"],"acceptance":"یافته، شاهد و سرویس مشخص باشد."},
+    {"from_module":"grc","to_module":"hardening","objects":["RSK-001","REM-001","GAP-001","AST-001"],"acceptance":"مالک، دارایی و اقدام برنامه‌ریزی‌شده مشخص باشد."},
+    {"from_module":"hardening","to_module":"pentest","objects":["CHG-001","APR-001","RET-001"],"acceptance":"تغییر تنها پس از تایید و تست؛ بازآزمون منتظر تغییر معتبر است."},
+    {"from_module":"pentest","to_module":"soc","objects":["RET-001","FND-001","REP-001"],"acceptance":"بستن رخداد فقط پس از اثربخشی و تصمیم مسئول."}
+  ]
+}
