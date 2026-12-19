@@ -1,0 +1,44 @@
+"""Run locally without OS administrator privileges. Never put passwords in arguments."""
+import argparse
+import getpass
+import os
+import sys
+import uvicorn
+from .config import PROFILES, Settings
+from .db import migrate
+
+def main():
+    parser = argparse.ArgumentParser(description="NEXORA local development")
+    parser.add_argument("--database", action="store_true", help="Connect to the dedicated development PostgreSQL database")
+    parser.add_argument("--migrate", action="store_true", help="Explicitly apply the development bootstrap migration")
+    parser.add_argument("--profile", choices=PROFILES, default="core")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+    if args.migrate and not args.database:
+        parser.error("--migrate requires --database")
+    if not 1024 <= args.port <= 65535:
+        parser.error("Choose an unprivileged port (1024-65535)")
+    os.environ["NEXORA_PROFILE"] = args.profile
+    os.environ["NEXORA_DB_ENABLED"] = "1" if args.database else "0"
+    if args.database and not os.environ.get("NEXORA_DB_PASSWORD"):
+        os.environ["NEXORA_DB_PASSWORD"] = getpass.getpass("PostgreSQL password (not displayed): ")
+    settings = Settings.from_env()
+    if args.migrate:
+        # Local dev guard: do not run the bootstrap against an existing production DB.
+        if (settings.db_host not in ("127.0.0.1", "localhost", "::1") or
+            settings.db_name != "nexora_dev" or settings.db_user != "nexora_app"):
+            parser.error("Bootstrap is restricted to local nexora_dev / nexora_app")
+        try:
+            print("Migration:", migrate(settings))
+        except Exception as exc:
+            print(f"Migration failed ({type(exc).__name__}). Check database, role, password and privileges.", file=sys.stderr)
+            return 1
+    try:
+        from .app import create_app
+        uvicorn.run(create_app(settings), host="127.0.0.1", port=args.port)
+    finally:
+        os.environ.pop("NEXORA_DB_PASSWORD", None)
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
