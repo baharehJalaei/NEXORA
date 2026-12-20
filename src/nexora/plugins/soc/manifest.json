@@ -1,0 +1,25 @@
+{
+  "id": "soc",
+  "name": "تحلیل و پاسخ امنیتی",
+  "description": "تحقیق هشدار و بررسی رخدادهای دریافتی",
+  "version": "0.1.0",
+  "core_api_major": 1,
+  "depends_on": [
+    "core"
+  ],
+  "maturity": "scaffold",
+  "endpoint": "/api/v1/workspace/soc",
+  "permissions": [
+    "soc.workspace.read"
+  ],
+  "workflow": [
+    "دریافت هشدار",
+    "غنی‌سازی زمینه",
+    "بررسی رخداد",
+    "تصمیم متخصص"
+  ],
+  "migration": "none",
+  "capabilities": [
+    "workspace_metadata"
+  ]
+}

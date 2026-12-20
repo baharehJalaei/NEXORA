@@ -1,0 +1,26 @@
+{
+  "id": "grc",
+  "name": "حاکمیت، ریسک و انطباق",
+  "description": "کنترل، شاهد، ارزیابی و درمان ریسک",
+  "version": "0.1.0",
+  "core_api_major": 1,
+  "depends_on": [
+    "core"
+  ],
+  "maturity": "scaffold",
+  "endpoint": "/api/v1/workspace/grc",
+  "permissions": [
+    "grc.workspace.read"
+  ],
+  "workflow": [
+    "الزامات",
+    "کنترل‌ها",
+    "شواهد",
+    "ارزیابی",
+    "ریسک و درمان"
+  ],
+  "migration": "none",
+  "capabilities": [
+    "workspace_metadata"
+  ]
+}

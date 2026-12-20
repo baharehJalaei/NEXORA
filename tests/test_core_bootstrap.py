@@ -24,16 +24,17 @@ class CoreBootstrapTests(unittest.TestCase):
         with patch('src.nexora.app.health', return_value={'status':'ready','schema_version':1}):
             self.assertEqual(self.client.get('/api/v1/readiness').status_code, 200)
 
-    def test_profiles_not_implemented(self):
+    def test_profiles_installed_but_not_operational(self):
         for profile in PROFILES:
             modules = catalogue(profile)
-            self.assertEqual(sum(m['installed'] for m in modules), 1)
+            self.assertEqual(sum(m['installed'] for m in modules), 5)
             self.assertEqual(sum(m['selected'] for m in modules),
                              5 if profile == 'integrated' else 1 if profile == 'core' else 2)
 
     def test_modules_and_detail(self):
         self.assertEqual(len(self.client.get('/api/v1/modules').json()['modules']), 5)
-        self.assertFalse(self.client.get('/api/v1/modules/soc').json()['installed'])
+        self.assertTrue(self.client.get('/api/v1/modules/soc').json()['installed'])
+        self.assertFalse(self.client.get('/api/v1/modules/soc').json()['enabled'])
         self.assertEqual(self.client.get('/api/v1/modules/unknown').status_code,404)
 
     def test_asset_and_service(self):

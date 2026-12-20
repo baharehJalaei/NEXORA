@@ -15,3 +15,7 @@ dist/
 build/
 .vscode/
 .idea/
+
+# Local offline release artifacts
+releases/
+*.whl

@@ -1,0 +1,26 @@
+{
+  "id": "hardening",
+  "name": "سخت‌سازی و اصلاح",
+  "description": "خط مبنا، شکاف، بسته اصلاح و آزمایش",
+  "version": "0.1.0",
+  "core_api_major": 1,
+  "depends_on": [
+    "core"
+  ],
+  "maturity": "scaffold",
+  "endpoint": "/api/v1/workspace/hardening",
+  "permissions": [
+    "hardening.workspace.read"
+  ],
+  "workflow": [
+    "خط مبنا",
+    "ارزیابی شکاف",
+    "بسته اصلاح",
+    "آزمایش",
+    "اعتبارسنجی"
+  ],
+  "migration": "none",
+  "capabilities": [
+    "workspace_metadata"
+  ]
+}

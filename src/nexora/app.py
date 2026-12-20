@@ -7,10 +7,17 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import VERSION
 from .config import ROOT, Settings
 from .db import health
-from .modules import catalogue
+from .modules import catalogue, workspace, unavailable_selected
 
 def create_app(settings: Settings | None = None):
     settings = settings or Settings.from_env()
+    missing = unavailable_selected(settings.profile)
+    if missing:
+        raise ValueError("Selected module package unavailable: " + ", ".join(missing))
+    for row in catalogue(settings.profile):
+        if row["id"] != "core" and row["enabled"]:
+            if workspace(row["id"], settings.profile) is None:
+                raise ValueError("Selected workspace unavailable: " + row["id"])
     app = FastAPI(title="NEXORA Development Core", version=VERSION, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"])
     dist = ROOT / "frontend" / "dist"
@@ -52,6 +59,13 @@ def create_app(settings: Settings | None = None):
         result = next((m for m in catalogue(settings.profile) if m["id"] == module_id), None)
         if result is None:
             raise HTTPException(404, "Unknown module")
+        return result
+
+    @app.get("/api/v1/workspace/{module_id}")
+    def module_workspace(module_id: str):
+        result = workspace(module_id, settings.profile)
+        if result is None:
+            raise HTTPException(404, "Module not enabled")
         return result
 
     def demo_data():
