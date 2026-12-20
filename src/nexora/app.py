@@ -7,9 +7,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import VERSION
 from .config import ROOT, Settings
 from .db import health
+from .identity import identity_router
 from .modules import catalogue, workspace, unavailable_selected
 
-def create_app(settings: Settings | None = None):
+def create_app(settings: Settings | None = None, *, identity_key: str | None = None):
     settings = settings or Settings.from_env()
     missing = unavailable_selected(settings.profile)
     if missing:
@@ -19,6 +20,7 @@ def create_app(settings: Settings | None = None):
             if workspace(row["id"], settings.profile) is None:
                 raise ValueError("Selected workspace unavailable: " + row["id"])
     app = FastAPI(title="NEXORA Development Core", version=VERSION, docs_url=None, redoc_url=None)
+    app.include_router(identity_router(settings, identity_key))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"])
     dist = ROOT / "frontend" / "dist"
     if (dist / "assets").is_dir():
@@ -42,6 +44,7 @@ def create_app(settings: Settings | None = None):
         return {"service": "NEXORA", "version": VERSION, "api": "ready",
                 "environment": "development", "profile": settings.profile,
                 "database": database, "checked_at": datetime.now(timezone.utc).isoformat(),
+                "identity_admin": bool(identity_key and settings.db_enabled),
                 "auth": "not_implemented", "knowledge": "not_connected"}
 
     @app.get("/api/v1/readiness")

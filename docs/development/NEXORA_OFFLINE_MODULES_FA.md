@@ -2,9 +2,11 @@
 
 # گام 02.01.02 و 02.01.03 — نصب آفلاین و مدیریت بسته ماژول
 
-نسخه ۰٫۲٫۰ | ۲۰۲۶/۱۲/۲۰ | توسعه محلی
+نسخه ۰٫۳٫۰ | ۲۰۲۶/۱۲/۲۰ | توسعه محلی
 
 **پایگاه داده:** مالک محصول اعلام کرد از قبل ایجاد شده و کد آن در مخزن موجود است. مهاجرت ۰۰۱ دست‌نخورده باقی می‌ماند؛ راه‌اندازی عادی این نسخه هیچ تغییر ساختار یا داده به پایگاه داده اعمال نمی‌کند. سلامت DB در محیط مالک محصول هنوز با خروجی آزمون مستقل ثبت نشده است.
+
+برای ارتقای ساختار هسته به نسخه ۲ و آزمون نقش‌های ارثی، [راهنمای مدیریت هویت](NEXORA_IDENTITY_FA.md) را ببینید.
 
 ## ۱. اجرای نسخه جدید از سورس موجود
 
@@ -25,7 +27,7 @@ cd ..
 
 <div dir="rtl">
 
-اگر در مرحله ۰٫۱ محیط مجازی هنوز ایجاد نشده، فقط در آن صورت طبق راهنمای مرحله قبل وابستگی‌های Python را نصب کن. برای نصب یا اجرای آفلاین واقعی بخش ۳ را انجام بده. از گزینه --migrate استفاده نکن؛ این نسخه مهاجرت جدید ندارد. گذرواژه تعاملی دریافت می‌شود. در صورت متفاوت بودن نام/کاربر/پورت پایگاه داده، متغیرهای محیطی NEXORA_DB_NAME، NEXORA_DB_USER، NEXORA_DB_PORT و NEXORA_DB_HOST را در نشست جاری تنظیم کن. گذرواژه در گیت و چت ممنوع است.
+اگر در مرحله ۰٫۱ محیط مجازی هنوز ایجاد نشده، فقط در آن صورت طبق راهنمای مرحله قبل وابستگی‌های Python را نصب کن. برای نصب یا اجرای آفلاین واقعی بخش ۳ را انجام بده. اجرای عادی ساختار بانک را تغییر نمی‌دهد. برای فعال‌کردن پنل هویت یا آماده‌سازی نسخه ۲ ساختار بانک، مهاجرت ۰۰۲ را مطابق راهنمای هویت اجرا کنید. گذرواژه تعاملی دریافت می‌شود. در صورت متفاوت بودن نام/کاربر/پورت پایگاه داده، متغیرهای محیطی NEXORA_DB_NAME، NEXORA_DB_USER، NEXORA_DB_PORT و NEXORA_DB_HOST را در نشست جاری تنظیم کن. گذرواژه در گیت و چت ممنوع است.
 
 ## ۲. پروفایل ماژول
 
@@ -50,8 +52,8 @@ cd ..
 
 ```powershell
 cd D:\Nexora\NEXORA
-python tools/build_offline.py --profile soc --output releases/NEXORA-0.2.0-soc.zip
-Get-FileHash releases/NEXORA-0.2.0-soc.zip -Algorithm SHA256
+python tools/build_offline.py --profile soc --output releases/NEXORA-0.3.0-soc.zip
+Get-FileHash releases/NEXORA-0.3.0-soc.zip -Algorithm SHA256
 ```
 
 <div dir="rtl">
@@ -63,7 +65,7 @@ Get-FileHash releases/NEXORA-0.2.0-soc.zip -Algorithm SHA256
 </div>
 
 ```powershell
-Expand-Archive .\NEXORA-0.2.0-soc.zip -DestinationPath D:\Nexora\OfflineTest
+Expand-Archive .\NEXORA-0.3.0-soc.zip -DestinationPath D:\Nexora\OfflineTest
 cd D:\Nexora\OfflineTest\NEXORA
 python install_offline.py --verify-only
 python install_offline.py

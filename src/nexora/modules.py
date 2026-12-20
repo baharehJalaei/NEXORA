@@ -42,10 +42,10 @@ def catalogue(profile, root=PLUGIN_ROOT):
     if profile not in PROFILES:
         raise ValueError("Invalid profile")
     rows = [dict(id="core", name="هسته مشترک",
-                 description="سلامت، ثبت ماژول‌ها و داده نمونه", version=VERSION,
+                 description="سلامت، مدیریت هویت، ثبت ماژول‌ها و داده نمونه", version=VERSION,
                  implemented=True, maturity="scaffold", depends_on=[], selected=True,
                  installed=True, enabled=True, operational=False, health="ready",
-                 permissions=[], workflow=[], migration="001_core")]
+                 permissions=[], workflow=[], migration="002_identity")]
     for key, name in MODULES.items():
         m, state = read_manifest(key, root)
         selected = profile in (key, "integrated")

@@ -1,13 +1,20 @@
-"""Explicit, transactional bootstrap; never migrates on server startup."""
-from pathlib import Path
+"""Transactional migrations for the dedicated local development database."""
 import hashlib
+from pathlib import Path
 from .config import Settings
 
-SQL = Path(__file__).parent / "migrations" / "001_core.sql"
-VERSION = 1
+ROOT = Path(__file__).parent / "migrations"
+MIGRATIONS = (ROOT / "001_core.sql", ROOT / "002_identity.sql")
+VERSION = len(MIGRATIONS)
+TABLES = ("platform_metadata", "units", "people", "access_groups", "group_edges",
+          "memberships", "roles", "group_roles", "identity_events")
 
-def checksum():
-    return hashlib.sha256(SQL.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+
+def history():
+    # read_text normalizes CRLF on Windows, as in the original migration.
+    return [(v, hashlib.sha256(path.read_text(encoding="utf-8").encode()).hexdigest())
+            for v, path in enumerate(MIGRATIONS, 1)]
+
 
 def connect(settings: Settings):
     import psycopg
@@ -16,46 +23,51 @@ def connect(settings: Settings):
                            password=settings.db_password, connect_timeout=3,
                            options="-c statement_timeout=5000 -c lock_timeout=5000")
 
+
+def schema_state(conn):
+    if conn.execute("SELECT to_regclass('nexora_core.schema_migrations')").fetchone()[0] is None:
+        return "migration_required", None
+    rows = conn.execute("SELECT version, checksum FROM nexora_core.schema_migrations ORDER BY version").fetchall()
+    version = rows[-1][0] if rows else None
+    if rows != history()[:len(rows)]:
+        return "schema_mismatch", version
+    required = TABLES if version == VERSION else TABLES[:1] if version else ()
+    if required and not conn.execute("""
+        SELECT bool_and(to_regclass('nexora_core.' || tab) IS NOT NULL)
+        FROM unnest(%s::text[]) AS tab""", (list(required),)).fetchone()[0]:
+        return "schema_mismatch", version
+    return ("ready" if version == VERSION else "migration_required"), version
+
+
 def migrate(settings: Settings):
     if not settings.db_enabled:
         raise ValueError("Database not enabled")
     with connect(settings) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(734191, 1)")
-            cur.execute("CREATE SCHEMA IF NOT EXISTS nexora_core")
-            cur.execute("""CREATE TABLE IF NOT EXISTS nexora_core.schema_migrations
-                (version integer PRIMARY KEY, checksum text NOT NULL,
-                applied_at timestamptz NOT NULL DEFAULT now())""")
-            cur.execute("SELECT checksum FROM nexora_core.schema_migrations WHERE version=%s", (VERSION,))
-            existing = cur.fetchone()
-            if existing:
-                if existing[0] != checksum():
-                    raise RuntimeError("Migration checksum mismatch")
-                return "already_applied"
-            cur.execute(SQL.read_text(encoding="utf-8"))
-            cur.execute("INSERT INTO nexora_core.schema_migrations (version, checksum) VALUES (%s, %s)", (VERSION, checksum()))
+        conn.execute("SELECT pg_advisory_xact_lock(734191, 1)")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS nexora_core")
+        conn.execute("""CREATE TABLE IF NOT EXISTS nexora_core.schema_migrations
+            (version integer PRIMARY KEY, checksum text NOT NULL,
+             applied_at timestamptz NOT NULL DEFAULT now())""")
+        status, version = schema_state(conn)
+        if status == "schema_mismatch":
+            raise RuntimeError("Unexpected migration history or missing tables")
+        if status == "ready":
+            return "already_applied"
+        for number, checksum in history()[version or 0:]:
+            conn.execute(MIGRATIONS[number - 1].read_text(encoding="utf-8"))
+            conn.execute("INSERT INTO nexora_core.schema_migrations (version, checksum) VALUES (%s, %s)",
+                         (number, checksum))
+        if schema_state(conn) != ("ready", VERSION):
+            raise RuntimeError("Schema verification failed")
     return "applied"
+
 
 def health(settings: Settings):
     if not settings.db_enabled:
         return {"status": "not_configured", "schema_version": None}
     try:
         with connect(settings) as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-                cur.execute("SELECT to_regclass('nexora_core.schema_migrations')")
-                if not cur.fetchone()[0]:
-                    return {"status": "migration_required", "schema_version": None}
-                cur.execute("SELECT version, checksum FROM nexora_core.schema_migrations ORDER BY version DESC LIMIT 1")
-                row = cur.fetchone()
-                if not row:
-                    return {"status": "migration_required", "schema_version": None}
-                if row != (VERSION, checksum()):
-                    return {"status": "schema_mismatch", "schema_version": row[0]}
-                cur.execute("SELECT to_regclass('nexora_core.platform_metadata')")
-                if not cur.fetchone()[0]:
-                    return {"status": "schema_mismatch", "schema_version": row[0]}
-                return {"status": "ready", "schema_version": row[0]}
+            status, version = schema_state(conn)
+            return {"status": status, "schema_version": version}
     except Exception:
-        # Never disclose passwords, DSNs or database exception strings via HTTP.
         return {"status": "unavailable", "schema_version": None}
