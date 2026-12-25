@@ -4,10 +4,12 @@ from pathlib import Path
 from .config import Settings
 
 ROOT = Path(__file__).parent / "migrations"
-MIGRATIONS = (ROOT / "001_core.sql", ROOT / "002_identity.sql")
+MIGRATIONS = (ROOT / "001_core.sql", ROOT / "002_identity.sql", ROOT / "003_access.sql")
 VERSION = len(MIGRATIONS)
 TABLES = ("platform_metadata", "units", "people", "access_groups", "group_edges",
-          "memberships", "roles", "group_roles", "identity_events")
+          "memberships", "roles", "group_roles", "identity_events",
+          "organizations", "positions", "occupants", "position_groups", "policies",
+          "credentials", "sessions", "auth_events", "access_requests", "record_owners", "role_limits")
 
 
 def history():
@@ -31,7 +33,7 @@ def schema_state(conn):
     version = rows[-1][0] if rows else None
     if rows != history()[:len(rows)]:
         return "schema_mismatch", version
-    required = TABLES if version == VERSION else TABLES[:1] if version else ()
+    required = TABLES[:{None: 0, 1: 1, 2: 9}.get(version, len(TABLES))]
     if required and not conn.execute("""
         SELECT bool_and(to_regclass('nexora_core.' || tab) IS NOT NULL)
         FROM unnest(%s::text[]) AS tab""", (list(required),)).fetchone()[0]:

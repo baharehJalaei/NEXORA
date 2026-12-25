@@ -45,7 +45,7 @@ def catalogue(profile, root=PLUGIN_ROOT):
                  description="سلامت، مدیریت هویت، ثبت ماژول‌ها و داده نمونه", version=VERSION,
                  implemented=True, maturity="scaffold", depends_on=[], selected=True,
                  installed=True, enabled=True, operational=False, health="ready",
-                 permissions=[], workflow=[], migration="002_identity")]
+                 permissions=[], workflow=[], migration="003_access")]
     for key, name in MODULES.items():
         m, state = read_manifest(key, root)
         selected = profile in (key, "integrated")

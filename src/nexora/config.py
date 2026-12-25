@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 
@@ -13,7 +13,7 @@ class Settings:
     db_port: int = 5432
     db_name: str = "nexora_dev"
     db_user: str = "nexora_app"
-    db_password: str = ""
+    db_password: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls):
