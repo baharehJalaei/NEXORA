@@ -14,6 +14,7 @@ from .auth import Access
 from .directory import allowed
 from .identity import identity_router
 from .catalog import router as catalog_router
+from .governance import router as governance_router
 from .modules import catalogue, workspace, unavailable_selected
 
 
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None, *, identity_key: str | None = N
     access=Access(settings,identity_key)
     app.include_router(identity_router(access))
     app.include_router(catalog_router(access))
+    app.include_router(governance_router(access))
     app.include_router(access.routes())
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"])
     dist = ROOT / "frontend" / "dist"

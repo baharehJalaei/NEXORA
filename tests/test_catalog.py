@@ -80,10 +80,10 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(a["data"]["ip"],"192.0.2.1");self.assertEqual(a["quality"]["conflict"],1)
         self.assertNotIn(t1,str(req(c,"GET","catalog/admin")))
         # New version is additive and existing records stay on version 1 until explicit upgrade.
-        req(c,"POST","catalog/admin/template/asset",201,json={"revision":1,"reason":"add field","field":{"key":"location_note","label":"شرح مکان","section":"technical","mode":"manual","type":"text"}})
-        a=req(c,"GET",url);self.assertEqual(a["template_version"],1);self.assertEqual(a["current_template_version"],2)
+        req(c,"POST","catalog/admin/template/asset",201,json={"revision":a["template_version"],"reason":"add field","field":{"key":"location_note","label":"شرح مکان","section":"technical","mode":"manual","type":"text"}})
+        a=req(c,"GET",url);self.assertEqual(a["current_template_version"],a["template_version"]+1)
         a=req(c,"POST",url+"/upgrade",json={"revision":a["revision"],"reason":"upgrade template"})
-        self.assertEqual(a["template_version"],2);self.assertEqual(a["data"]["ip"],"192.0.2.1")
+        self.assertEqual(a["template_version"],a["current_template_version"]);self.assertEqual(a["data"]["ip"],"192.0.2.1")
         a=req(c,"PATCH",url,json={"revision":a["revision"],"reason":"fill new field","fields":{"location_note":"test"}})
         self.assertEqual(a["data"]["location_note"],"test")
         req(c,"POST","catalog/objects/SVC-001/relations",201,json={"to_id":aid,"kind":"runs_on","reason":"link asset"})

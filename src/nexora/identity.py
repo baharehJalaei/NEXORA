@@ -66,6 +66,8 @@ def identity_router(access):
                               (change.code,change.name)).fetchone()[0]
             from .auth import Principal
             np=Principal(oid,change.code,p.actor)
+            from .catalog_schema import publish_v6_templates
+            publish_v6_templates(conn,oid)
             result=save(conn,Unit(name=change.name,parent=None,revision=0,reason=change.reason),org=oid,actor=p.actor)
             audit(conn,np,"organizations",oid,change.reason,None,{"name":change.name,"code":change.code})
             return dict(saved_id=result,**get_snapshot(conn,np))

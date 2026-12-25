@@ -127,7 +127,8 @@ FIELDS = {"asset": ["name", "category", "ip", "status", "service_ids", "owner_ro
 PERMISSIONS = ["core.asset.read", "core.service.read", "core.asset.edit", "core.service.edit",
                "soc.workspace.read", "hardening.workspace.read", "pentest.workspace.read",
                "grc.workspace.read", "core.audit.read",
-               "core.asset.create", "core.service.create", "core.asset.write", "core.service.write"]
+               "core.asset.create", "core.service.create", "core.asset.write", "core.service.write",
+               "core.process.read","core.process.create","core.process.write","core.risk.read","core.risk.create","core.risk.write"]
 KINDS = {Unit: "units", Group: "groups", User: "users", Position: "positions", Role: "roles", Policy: "policies"}
 TABLES = {"groups": "access_groups", "users": "people"}
 
@@ -249,6 +250,13 @@ def catalog_scopes(conn,org):
         _,defs=schema(conn,org,k)
         fields[k]=list(dict.fromkeys(fields[k]+[d["key"] for d in defs]))
         labels[k]={d["key"]:d["label"] for d in defs}
+        special={"process_links":"فرایندهای مرتبط","risk_links":"ریسک‌های مرتبط",**({"governance":"نمای حاکمیتی و قواعد دارایی"} if k=="asset" else {"raci":"ماتریس مسئولیت سرویس"})}
+        fields[k]=list(dict.fromkeys(fields[k]+list(special)))
+        labels[k].update(special)
+    for k,table in (("process","processes"),("risk","catalog_risks")):
+        resources[k]=[r[0] for r in conn.execute(f"SELECT id FROM nexora_core.{table} WHERE org=%s ORDER BY id",(org,))]
+        fields[k]=[]
+        labels[k]={}
     return resources,fields,labels
 
 

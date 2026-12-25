@@ -116,6 +116,34 @@ SERVICE=COMMON+[
 
 BASE={"asset":ASSET,"service":SERVICE}
 
+# Additive fields requested by the original service catalogue. Never alter older
+# template definitions or override a customer-defined field with the same key.
+CATALOG_V6={
+ "asset":[D(k,label,"technical","api","number",unit=unit) for k,label,unit in (
+ ("cpu_used_cores","هسته پردازشی مصرفی","Core"),("cpu_free_cores","هسته پردازشی آزاد","Core"),
+ ("disk_used_gb","فضای دیسک مصرفی","GB"),("disk_free_gb","فضای دیسک آزاد","GB"),
+ ("ram_used_gb","حافظه مصرفی","GB"),("ram_free_gb","حافظه آزاد","GB"),
+ ("cpu_peak_cores","اوج مصرف هسته پردازشی","Core"),("disk_peak_gb","اوج مصرف دیسک","GB"),
+ ("ram_peak_gb","اوج مصرف حافظه","GB"))],
+ "service":[D("consumer_count","تعداد مصرف‌کنندگان سرویس","technical","api","number")]
+}
+
+def publish_v6_templates(conn,org=None):
+    from psycopg.types.json import Jsonb
+    ids=[org] if org is not None else [x[0] for x in conn.execute("SELECT id FROM nexora_core.organizations ORDER BY id")]
+    for oid in ids:
+        for kind,extra in CATALOG_V6.items():
+            version,defs=schema(conn,oid,kind)
+            existing={d["key"] for d in defs}
+            additions=[d for d in extra if d["key"] not in existing]
+            if additions:
+                # The limit in the designer applies to ordinary customer additions;
+                # built-in migration is additive. If no capacity, do not lose any field.
+                conn.execute("INSERT INTO nexora_core.catalog_templates(org,kind,version,fields,actor,reason) VALUES (%s,%s,%s,%s,%s,%s)",
+                    (oid,kind,version+1,Jsonb(defs+additions),"platform-migration","افزودن فیلدهای اختیاری کاتالوگ نسخه یک"))
+
+
+
 def schema(conn,org,kind,version=None):
     if version==1:
         return 1,BASE[kind]

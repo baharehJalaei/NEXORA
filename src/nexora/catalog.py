@@ -188,7 +188,7 @@ def summary(conn,p,obj,defs=None,allvals=None):
     states=[field_state(conn,p,obj,d,allvals.get(d["key"])) for d in readable]
     quality={k:sum(s["quality"]==k for s in states) for k in ("missing","manual","fresh","stale","conflict")}
     return {"id":obj["id"],"kind":obj["kind"],"revision":obj["revision"],"template_version":obj["template_version"],
-            "updated_at":obj["updated_at"],"data":data,"quality":quality,"visible_fields":len(readable)}
+            "updated_at":obj["updated_at"],"created_at":obj["created_at"],"data":data,"quality":quality,"visible_fields":len(readable)}
 
 def detail(conn,p,id):
     obj=get_object(conn,p.org,id);defs=definitions(conn,p.org,obj)
@@ -196,6 +196,7 @@ def detail(conn,p,id):
     if not out:raise HTTPException(404,"رکورد قابل مشاهده نیست.")
     out.update(fields=[field_state(conn,p,obj,d,vals.get(d["key"])) for d in defs if can_read(p,obj,d["key"])],
                current_template_version=schema(conn,p.org,obj["kind"])[0],
+               capabilities={k:scope(p,obj["kind"],"read",id,k) for k in ("governance","raci","process_links","risk_links")},
                can_manage_relations=can_read(p,obj,"relations") and scope(p,obj["kind"],"write",id,"relations"),
                can_bind=p.admin and scope(p,obj["kind"],"write",id) and scope(p,obj["kind"],"read",id),
                can_upgrade=scope(p,obj["kind"],"write",id) and scope(p,obj["kind"],"read",id))
@@ -501,8 +502,9 @@ def router(access):
                 conn.execute("""INSERT INTO nexora_core.catalog_sources(org,code,name,kind,active,priority,freshness_seconds,mapping,token_hash,last_received)
                   VALUES (%s,%s,%s,%s,false,100,86400,'{}'::jsonb,%s,now())""",(p.org,"sample_"+k,"منبع سیستمی ساختگی",k,digest(secrets.token_urlsafe(32))))
             for k,id,fields in records:
-                obj=add_object(conn,p.org,k,1,p.actor,id)
-                defs={d["key"]:d for d in BASE[k]}
+                version,fields_def=schema(conn,p.org,k)
+                obj=add_object(conn,p.org,k,version,p.actor,id)
+                defs={d["key"]:d for d in fields_def}
                 for key,val in fields.items():
                     d=defs[key];mode=d["mode"]
                     if not can_read(p,obj,key) or not scope(p,k,"write",id,key):raise HTTPException(403,"سیاست دسترسی مانع ساخت نمونه است.")

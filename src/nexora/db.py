@@ -4,14 +4,16 @@ from pathlib import Path
 from .config import Settings
 
 ROOT = Path(__file__).parent / "migrations"
-MIGRATIONS = (ROOT / "001_core.sql", ROOT / "002_identity.sql", ROOT / "003_access.sql", ROOT / "004_catalog.sql")
+MIGRATIONS = (ROOT / "001_core.sql", ROOT / "002_identity.sql", ROOT / "003_access.sql", ROOT / "004_catalog.sql", ROOT / "005_governance.sql")
 VERSION = len(MIGRATIONS)
 TABLES = ("platform_metadata", "units", "people", "access_groups", "group_edges",
           "memberships", "roles", "group_roles", "identity_events",
           "organizations", "positions", "occupants", "position_groups", "policies",
           "credentials", "sessions", "auth_events", "access_requests", "record_owners", "role_limits",
           "catalog_templates", "catalog_objects", "catalog_sources", "catalog_external_ids",
-          "catalog_values", "catalog_effective", "catalog_relations", "catalog_receipts", "catalog_history")
+          "catalog_values", "catalog_effective", "catalog_relations", "catalog_receipts", "catalog_history",
+          "asset_governance", "asset_rule_settings", "processes", "process_activities", "process_catalog_links",
+          "service_raci", "catalog_risks", "risk_catalog_links", "governance_history", "risk_policy_versions")
 
 
 def history():
@@ -35,7 +37,7 @@ def schema_state(conn):
     version = rows[-1][0] if rows else None
     if rows != history()[:len(rows)]:
         return "schema_mismatch", version
-    required = TABLES[:{None: 0, 1: 1, 2: 9, 3: 20}.get(version, len(TABLES))]
+    required = TABLES[:{None: 0, 1: 1, 2: 9, 3: 20, 4: 29}.get(version, len(TABLES))]
     if required and not conn.execute("""
         SELECT bool_and(to_regclass('nexora_core.' || tab) IS NOT NULL)
         FROM unnest(%s::text[]) AS tab""", (list(required),)).fetchone()[0]:
@@ -59,6 +61,9 @@ def migrate(settings: Settings):
             return "already_applied"
         for number, checksum in history()[version or 0:]:
             conn.execute(MIGRATIONS[number - 1].read_text(encoding="utf-8"))
+            if number==5:
+                from .catalog_schema import publish_v6_templates
+                publish_v6_templates(conn)
             conn.execute("INSERT INTO nexora_core.schema_migrations (version, checksum) VALUES (%s, %s)",
                          (number, checksum))
         if schema_state(conn) != ("ready", VERSION):
