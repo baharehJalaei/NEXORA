@@ -126,7 +126,8 @@ FIELDS = {"asset": ["name", "category", "ip", "status", "service_ids", "owner_ro
           "service": ["name", "status", "criticality", "owner_role"]}
 PERMISSIONS = ["core.asset.read", "core.service.read", "core.asset.edit", "core.service.edit",
                "soc.workspace.read", "hardening.workspace.read", "pentest.workspace.read",
-               "grc.workspace.read", "core.audit.read"]
+               "grc.workspace.read", "core.audit.read",
+               "core.asset.create", "core.service.create", "core.asset.write", "core.service.write"]
 KINDS = {Unit: "units", Group: "groups", User: "users", Position: "positions", Role: "roles", Policy: "policies"}
 TABLES = {"groups": "access_groups", "users": "people"}
 
@@ -208,9 +209,10 @@ def snapshot(conn, enabled, org=1):
                 JOIN nexora_core.people p ON s.person=p.id WHERE p.org=%s AND s.revoked IS NULL
                 AND s.created>now()-interval '8 hours' AND s.last_seen>now()-interval '30 minutes'
                 ORDER BY s.last_seen DESC""", (org,)).fetchall()
+    resources,fields,field_labels=catalog_scopes(conn,org)
     return dict(**data, events=events, revision=events[0]["id"] if events else 0,
                 enabled=sorted(enabled), organization=organization, requests=requests,
-                sessions=sessions, logins=logins, actions=PERMISSIONS, resources=RESOURCES, fields=FIELDS)
+                sessions=sessions, logins=logins, actions=PERMISSIONS, resources=resources, fields=fields,field_labels=field_labels)
 
 
 def verify_revision(conn, revision, org=1):
@@ -236,13 +238,30 @@ def validate_position(pos, data, target):
                 raise HTTPException(409, "این فرد هم‌زمان در سمت «"+other["name"]+"» حضور دارد. ابتدا انتصاب قبلی را پایان دهید.")
 
 
-def validate_scope(code, resource, field):
+def catalog_scopes(conn,org):
+    from .catalog_schema import schema
+    resources={k:list(v) for k,v in RESOURCES.items()}
+    fields={k:list(v) for k,v in FIELDS.items()}
+    labels={}
+    for k in resources:
+        resources[k]=sorted(set(resources[k]) | {r[0] for r in conn.execute(
+            "SELECT id FROM nexora_core.catalog_objects WHERE org=%s AND kind=%s",(org,k))})
+        _,defs=schema(conn,org,k)
+        fields[k]=list(dict.fromkeys(fields[k]+[d["key"] for d in defs]))
+        labels[k]={d["key"]:d["label"] for d in defs}
+    return resources,fields,labels
+
+
+def validate_scope(code, resource, field, conn=None, org=1):
     if code not in PERMISSIONS:
         raise HTTPException(422, "مجوز معتبر نیست.")
     kind = code.split(".")[1]
-    if resource != "*" and resource not in RESOURCES.get(kind, []):
+    resources,fields,_=catalog_scopes(conn,org) if conn is not None else (RESOURCES,FIELDS,{})
+    if code.endswith(".create") and (resource!="*" or field!="*"):
+        raise HTTPException(422,"مجوز ایجاد تنها در دامنه نوع رکورد تعریف می‌شود.")
+    if resource != "*" and resource not in resources.get(kind, []):
         raise HTTPException(422, "رکورد انتخابی با نوع مجوز سازگار نیست.")
-    if field != "*" and (field not in FIELDS.get(kind, []) or code.endswith(".edit") and field != "owner_role"):
+    if field != "*" and (field not in fields.get(kind, []) or code.endswith(".edit") and field != "owner_role"):
         raise HTTPException(422, "این فیلد در دامنه مجوز قرار ندارد.")
 
 
@@ -268,7 +287,7 @@ def save(conn, change, target=None, org=1, actor="local-dev"):
     elif isinstance(change, Position):
         validate_position(change, data, target)
     elif isinstance(change, Policy):
-        validate_scope(change.permission, change.resource, change.field)
+        validate_scope(change.permission, change.resource, change.field,conn,org)
         if change.group_id not in by_id(data["groups"]):
             raise HTTPException(422,"گروه متعلق به این سازمان نیست.")
     elif isinstance(change, Role):

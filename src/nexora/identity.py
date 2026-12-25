@@ -96,7 +96,7 @@ def identity_router(access):
                     result=dict(user_id=uid,revision=d["revision"],**u["effective"])
                     if permission is not None:
                         if permission not in ("core.identity.manage","core.identity.read"):
-                            validate_scope(permission,resource,field)
+                            validate_scope(permission,resource,field,conn,p.org)
                         elif resource!="*" or field!="*":
                             raise HTTPException(422,"دامنه این مجوز سازمان است.")
                         result["decision"]=allowed(u["effective"],permission,resource,field)

@@ -107,7 +107,7 @@ class PostgresWorkflow(unittest.TestCase):
         self.assertEqual(db.health(settings), {"status": "migration_required", "schema_version": 1})
         self.assertEqual(db.migrate(settings), "applied")
         self.assertEqual(db.migrate(settings), "already_applied")
-        self.assertEqual(db.health(settings), {"status": "ready", "schema_version": 3})
+        self.assertEqual(db.health(settings), {"status": "ready", "schema_version": 4})
         with db.connect(settings) as conn:
             self.assertEqual(conn.execute("SELECT value FROM nexora_core.platform_metadata WHERE key='keep'").fetchone()[0], "original")
         client = TestClient(create_app(settings, identity_key="local-test"),

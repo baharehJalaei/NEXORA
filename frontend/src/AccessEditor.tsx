@@ -16,7 +16,7 @@ export function AccessEditor({d,e,close,submit}:{d:Directory;e:Edit;close:()=>vo
   const checks=(key:string,title:string,arr:Item[])=> <fieldset><legend>{title}</legend><div className="check-list">{arr.length?arr.map(i=><label key={i.id} className="check"><input type="checkbox" checked={(values[key] as number[]).includes(i.id)} onChange={ev=>change(key,ev.target.checked?[...(values[key] as number[]),i.id]:(values[key] as number[]).filter(n=>n!==i.id))}/>{i.name}</label>):<small>موردی تعریف نشده</small>}</div></fieldset>;
   const isActive=<label className="check"><input type="checkbox" checked={Boolean(values.active)} onChange={ev=>change("active",ev.target.checked)}/>فعال</label>;
   const title=(e.id&&["users","groups","positions","units","roles","policies"].includes(e.kind)?"ویرایش ":"")+names[e.kind];
-  const code=v("permission"),domain=code.split(".")[1], fields=(d.fields[domain]??[]).filter(f=>!code.endsWith(".edit")||f==="owner_role");
+  const code=v("permission"),domain=code.split(".")[1], fields=(code.endsWith(".create")?[]:d.fields[domain]??[]).filter(f=>!code.endsWith(".edit")||f==="owner_role");
   async function save(ev:React.FormEvent){
     ev.preventDefault();setBusy(true);setError("");
     try{
@@ -44,8 +44,8 @@ export function AccessEditor({d,e,close,submit}:{d:Directory;e:Edit;close:()=>vo
       </>}
       {e.kind==="roles"&&<fieldset><legend>مجوزهای نقش</legend><div className="check-list">{d.actions.map(p=><label className="check" key={p}><input type="checkbox" checked={(values.permissions as string[]).includes(p)} onChange={ev=>change("permissions",ev.target.checked?[...(values.permissions as string[]),p]:(values.permissions as string[]).filter(x=>x!==p))}/>{perm(p)}</label>)}</div></fieldset>}
       {e.kind==="policies"&&<>{select("group_id","گروه مشمول سیاست",items(d.groups),true)}{select("permission","عملیات",d.actions.map(p=>({value:p,title:perm(p)})))}{select("effect","نوع سیاست",[{value:"allow",title:"اجازه"},{value:"deny",title:"منع (اولویت بالاتر)"}])}
-      {select("resource","دامنه رکورد",[{value:"*",title:"همه رکوردها"},...(d.resources[domain]??[]).map(r=>({value:r,title:r}))])}
-      {select("field","دامنه فیلد",[{value:"*",title:"همه فیلدهای قابل اعمال"},...fields.map(f=>({value:f,title:label(f)}))])}{isActive}</>}
+      {select("resource","دامنه رکورد",[{value:"*",title:"همه رکوردها"},...(code.endsWith(".create")?[]:d.resources[domain]??[]).map(r=>({value:r,title:r}))])}
+      {select("field","دامنه فیلد",[{value:"*",title:"همه فیلدهای قابل اعمال"},...fields.map(f=>({value:f,title:d.field_labels?.[domain]?.[f]||label(f)}))])}{isActive}</>}
       {e.kind==="account"&&<><p>{name(d.users,e.id??null)}</p>{select("method","روش ورود",[{value:"local",title:"محلی"},{value:"ldap",title:"دایرکتوری سازمانی (LDAP)"},{value:"disabled",title:"مسدود"}])}{values.method==="local"&&input("password","گذرواژه موقت (حداقل ۱۲ نویسه)",{type:"password",required:true,minLength:12,maxLength:128,autoComplete:"new-password"})}<small>نشست‌های قبلی لغو می‌شوند. حساب محلی باید در اولین ورود گذرواژه را تغییر دهد.</small></>}
       {e.kind==="capacity"&&<><p>نقش {name(d.roles,e.id??null)}</p>{input("capacity","حداکثر تعداد افراد دارای نقش (خالی = بدون محدودیت)",{type:"number",min:1,max:100000})}<small>شمارش افراد یکتا شامل نقش ارثی از گروه و سمت است.</small></>}
       {e.kind==="decision"&&<div className="inline-note">{values.approve?"تأیید عضویت و اعطای دسترسی":"رد درخواست عضویت"} • درخواست {e.id}</div>}
