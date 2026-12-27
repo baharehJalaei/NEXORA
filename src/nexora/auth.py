@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from . import db, directory_login
 from .directory import allowed, by_id, calculate, directory, enforce_capacity
 from .modules import catalogue
+from .captcha import CaptchaStore
 
 COOKIE = "nexora_session"
 SLOTS = BoundedSemaphore(2)
@@ -45,8 +46,30 @@ def event(conn, org, actor, action, subject):
                  (org,actor,action,subject))
 
 
-class Login(BaseModel):
+class ChallengeBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    captcha_id: str = Field(min_length=10,max_length=80)
+    captcha_selection: list[int] = Field(min_length=3,max_length=3)
+
+
+class RecoveryAccount(ChallengeBody):
+    org: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,39}$")
+    username: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,47}$")
+
+
+class RecoveryReset(RecoveryAccount):
+    code: SecretStr = Field(min_length=24,max_length=80)
+    password: SecretStr = Field(min_length=12,max_length=128)
+
+
+class RecoveryDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid",str_strip_whitespace=True)
+    approve: bool
+    verified: bool = False
+    reason: str = Field(min_length=3,max_length=500)
+
+
+class Login(ChallengeBody):
     org: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,39}$")
     username: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,47}$")
     password: SecretStr = Field(min_length=1, max_length=128)
@@ -81,6 +104,7 @@ class Access:
         self.enabled = {m["id"] for m in catalogue(settings.profile) if m["enabled"]}
         self.attempts = defaultdict(deque)
         self.lock = Lock()
+        self.captcha = CaptchaStore()
 
     @contextmanager
     def transaction(self, write=False):
@@ -183,12 +207,115 @@ class Access:
                      (uid,token_hash(token),mapped))
         response.set_cookie(COOKIE,token,max_age=28800,httponly=True,samesite="strict",secure=request.url.scheme=="https")
 
+    @staticmethod
+    def client(request):
+        return request.client.host if request.client else "unknown"
+
+    def verify_image(self,body,request):
+        self.captcha.verify(body.captcha_id,body.captcha_selection,self.client(request))
+
     def routes(self):
         router = APIRouter(prefix="/api/v1/auth")
+
+        @router.post("/captcha")
+        def challenge(request:Request):
+            self.check_request(request)
+            return self.captcha.issue(self.client(request))
+
+        @router.post("/recovery/request")
+        def recovery_request(body:RecoveryAccount,request:Request):
+            self.check_request(request)
+            self.verify_image(body,request)
+            username=body.username.lower()
+            self.throttle(("recovery-request",body.org,username))
+            ref=secrets.token_urlsafe(16)
+            with self.transaction(write=True) as conn:
+                row=conn.execute("""SELECT p.org,p.id,c.updated FROM nexora_core.people p
+                     JOIN nexora_core.organizations o ON o.id=p.org
+                     JOIN nexora_core.credentials c ON c.person=p.id
+                     WHERE o.code=%s AND p.username=%s AND p.active AND c.method='local'""",(body.org,username)).fetchone()
+                if row:
+                    org,uid,updated=row
+                    conn.execute("""UPDATE nexora_core.password_recovery SET state='cancelled',code_hash=NULL,expires=NULL
+                         WHERE person=%s AND state IN ('pending','issued') AND
+                         (credential_updated<>%s OR (state='pending' AND created<now()-interval '24 hours')
+                          OR (state='issued' AND expires<=now()))""",(uid,updated))
+                    created=conn.execute("""INSERT INTO nexora_core.password_recovery(org,person,request_ref,credential_updated)
+                         VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",(org,uid,ref,updated)).fetchone()
+                    if created:event(conn,org,username,"recovery_requested",username)
+            # Same acknowledgement for existing, unknown, disabled, directory and pending accounts.
+            return {"ok":True}
+
+        @router.get("/recovery/admin")
+        def recovery_admin(request:Request):
+            with self.session(request,admin=True) as (conn,p):
+                rows=conn.execute("""SELECT r.id,p.username,p.name,r.created,
+                    CASE WHEN r.state='issued' AND r.expires<=now() THEN 'expired'
+                         WHEN r.state='pending' AND r.created<now()-interval '24 hours' THEN 'expired'
+                         WHEN r.state IN ('pending','issued') AND (NOT p.active OR c.method IS DISTINCT FROM 'local'
+                              OR c.updated IS DISTINCT FROM r.credential_updated) THEN 'cancelled'
+                         ELSE r.state END,r.reviewer,r.reason,r.expires,r.decided
+                    FROM nexora_core.password_recovery r JOIN nexora_core.people p ON p.id=r.person
+                    LEFT JOIN nexora_core.credentials c ON c.person=p.id
+                    WHERE r.org=%s ORDER BY r.created DESC LIMIT 100""",(p.org,)).fetchall()
+                return {"items":[dict(zip(("id","username","name","created","state","reviewer","reason","expires","decided"),r)) for r in rows]}
+
+        @router.post("/recovery/admin/{rid}/decision")
+        def recovery_decide(rid:int,body:RecoveryDecision,request:Request):
+            with self.session(request,admin=True) as (conn,p):
+                row=conn.execute("""SELECT r.person,r.state,r.created>now()-interval '24 hours',
+                      p.username,p.active,c.method,c.updated=r.credential_updated
+                      FROM nexora_core.password_recovery r JOIN nexora_core.people p ON p.id=r.person
+                      LEFT JOIN nexora_core.credentials c ON c.person=p.id
+                      WHERE r.org=%s AND r.id=%s""",(p.org,rid)).fetchone()
+                if not row:raise HTTPException(404,"درخواست بازیابی پیدا نشد.")
+                uid,state,fresh,username,active,method,unchanged=row
+                if state!="pending" or not fresh or not active or method!="local" or not unchanged:
+                    raise HTTPException(409,"درخواست دیگر قابل تصمیم‌گیری نیست.")
+                if p.uid==uid:raise HTTPException(403,"مدیر نمی‌تواند درخواست بازیابی خودش را تأیید کند.")
+                if body.approve and not body.verified:raise HTTPException(422,"احراز هویت فرد از مسیر سازمانی الزامی است.")
+                if body.approve:
+                    code=secrets.token_urlsafe(32)
+                    conn.execute("""UPDATE nexora_core.password_recovery SET state='issued',reviewer=%s,reason=%s,
+                         decided=now(),code_hash=%s,expires=now()+interval '15 minutes' WHERE id=%s""",
+                         (p.actor,body.reason,token_hash(code),rid))
+                    event(conn,p.org,p.actor,"recovery_issued",username)
+                    return {"ok":True,"code":code,"expires_in":900}
+                conn.execute("""UPDATE nexora_core.password_recovery SET state='rejected',reviewer=%s,
+                     reason=%s,decided=now() WHERE id=%s""",(p.actor,body.reason,rid))
+                event(conn,p.org,p.actor,"recovery_rejected",username)
+                return {"ok":True}
+
+        @router.post("/recovery/reset")
+        def recovery_reset(body:RecoveryReset,request:Request):
+            self.check_request(request)
+            self.verify_image(body,request)
+            username=body.username.lower()
+            self.throttle(("recovery-reset",body.org,username))
+            code_hash=token_hash(body.code.get_secret_value())
+            ok=False
+            with self.transaction(write=True) as conn:
+                row=conn.execute("""SELECT r.id,r.org,r.person,r.code_hash
+                    FROM nexora_core.password_recovery r JOIN nexora_core.people p ON p.id=r.person
+                    JOIN nexora_core.organizations o ON o.id=r.org
+                    JOIN nexora_core.credentials c ON c.person=r.person
+                    WHERE o.code=%s AND p.username=%s AND p.active AND c.method='local'
+                    AND r.state='issued' AND r.expires>now() AND r.credential_updated=c.updated""",(body.org,username)).fetchone()
+                if row and secrets.compare_digest(row[3],code_hash):
+                    rid,org,uid,_=row
+                    digest=hash_password(body.password.get_secret_value())
+                    conn.execute("UPDATE nexora_core.credentials SET digest=%s,must_change=false,updated=now() WHERE person=%s",(digest,uid))
+                    conn.execute("UPDATE nexora_core.sessions SET revoked=now() WHERE person=%s AND revoked IS NULL",(uid,))
+                    conn.execute("UPDATE nexora_core.password_recovery SET state='used',code_hash=NULL,expires=NULL WHERE id=%s",(rid,))
+                    event(conn,org,username,"recovery_completed",username)
+                    ok=True
+            if not ok:raise HTTPException(422,"کد بازیابی یا مشخصات حساب معتبر نیست یا مهلت آن پایان یافته است.")
+            return {"ok":True}
 
         @router.post("/login")
         def login(body:Login, request:Request, response:Response):
             self.check_request(request)
+            self.verify_image(body,request)
             username, password = body.username.lower(), body.password.get_secret_value()
             throttle_id = (body.org,username)
             self.throttle(throttle_id)

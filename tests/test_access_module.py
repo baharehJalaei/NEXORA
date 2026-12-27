@@ -3,6 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
+from captcha_helpers import challenge
 from src.nexora import db
 from src.nexora.app import create_app
 from src.nexora.config import Settings
@@ -82,7 +83,7 @@ class AccessModuleTests(unittest.TestCase):
             write(f"users/{i}/account",method="local",password=TEMP)
         def login(user,org="main"):
             c=TestClient(app,headers={"X-Nexora":"1"})
-            r=c.post(BASE+"auth/login",json=dict(org=org,username=user,password=TEMP,method="local"))
+            r=c.post(BASE+"auth/login",json=dict(org=org,username=user,password=TEMP,method="local",**challenge(c)))
             self.assertEqual(r.status_code,200,r.text)
             self.assertTrue(c.get(BASE+"auth/session").json()["must_change"])
             self.assertEqual(c.get(BASE+"demo").status_code,403)

@@ -3,6 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
+from captcha_helpers import challenge
 from src.nexora import db
 from src.nexora.app import create_app
 from src.nexora.config import Settings
@@ -40,7 +41,7 @@ class GovernanceTests(unittest.TestCase):
             uid=write("users",org=org,name=username,username=username,unit=d["units"][0]["id"],active=True,groups=[g])["saved_id"]
             write(f"users/{uid}/account",org=org,method="local",password=TEMP)
             client=TestClient(app,headers={"X-Nexora":"1"})
-            req(client,"POST","auth/login",json=dict(org=org,username=username,password=TEMP,method="local"))
+            req(client,"POST","auth/login",json=dict(org=org,username=username,password=TEMP,method="local",**challenge(client)))
             req(client,"POST","auth/password",json=dict(current=TEMP,password=NEW))
             return client,g,uid
         c,g,uid=user("main","gov.admin",perms,True)
