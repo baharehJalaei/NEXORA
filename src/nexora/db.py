@@ -4,7 +4,7 @@ from pathlib import Path
 from .config import Settings
 
 ROOT = Path(__file__).parent / "migrations"
-MIGRATIONS = (ROOT / "001_core.sql", ROOT / "002_identity.sql", ROOT / "003_access.sql", ROOT / "004_catalog.sql", ROOT / "005_governance.sql", ROOT / "006_recovery.sql")
+MIGRATIONS = (ROOT / "001_core.sql", ROOT / "002_identity.sql", ROOT / "003_access.sql", ROOT / "004_catalog.sql", ROOT / "005_governance.sql", ROOT / "006_recovery.sql", ROOT / "007_workflow.sql")
 VERSION = len(MIGRATIONS)
 TABLES = ("platform_metadata", "units", "people", "access_groups", "group_edges",
           "memberships", "roles", "group_roles", "identity_events",
@@ -13,7 +13,7 @@ TABLES = ("platform_metadata", "units", "people", "access_groups", "group_edges"
           "catalog_templates", "catalog_objects", "catalog_sources", "catalog_external_ids",
           "catalog_values", "catalog_effective", "catalog_relations", "catalog_receipts", "catalog_history",
           "asset_governance", "asset_rule_settings", "processes", "process_activities", "process_catalog_links",
-          "service_raci", "catalog_risks", "risk_catalog_links", "governance_history", "risk_policy_versions", "password_recovery")
+          "service_raci", "catalog_risks", "risk_catalog_links", "governance_history", "risk_policy_versions", "password_recovery", "workflow_versions", "workflow_runs", "workflow_tasks", "workflow_events")
 
 
 def history():
@@ -37,7 +37,7 @@ def schema_state(conn):
     version = rows[-1][0] if rows else None
     if rows != history()[:len(rows)]:
         return "schema_mismatch", version
-    required = TABLES[:{None: 0, 1: 1, 2: 9, 3: 20, 4: 29, 5: 39}.get(version, len(TABLES))]
+    required = TABLES[:{None: 0, 1: 1, 2: 9, 3: 20, 4: 29, 5: 39, 6: 40}.get(version, len(TABLES))]
     if required and not conn.execute("""
         SELECT bool_and(to_regclass('nexora_core.' || tab) IS NOT NULL)
         FROM unnest(%s::text[]) AS tab""", (list(required),)).fetchone()[0]:

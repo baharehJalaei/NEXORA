@@ -128,7 +128,8 @@ PERMISSIONS = ["core.asset.read", "core.service.read", "core.asset.edit", "core.
                "soc.workspace.read", "hardening.workspace.read", "pentest.workspace.read",
                "grc.workspace.read", "core.audit.read",
                "core.asset.create", "core.service.create", "core.asset.write", "core.service.write",
-               "core.process.read","core.process.create","core.process.write","core.risk.read","core.risk.create","core.risk.write"]
+               "core.process.read","core.process.create","core.process.write","core.risk.read","core.risk.create","core.risk.write", "core.workflow.read", "core.workflow.design", "core.workflow.publish",
+               "core.workflow.start", "core.workflow.task", "core.workflow.monitor"]
 KINDS = {Unit: "units", Group: "groups", User: "users", Position: "positions", Role: "roles", Policy: "policies"}
 TABLES = {"groups": "access_groups", "users": "people"}
 

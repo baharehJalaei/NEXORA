@@ -5,6 +5,7 @@ import "./enterprise.css";
 import {CatalogWorkspace,CatalogOverview} from "./Catalog";
 import {CatalogAdmin} from "./CatalogAdmin";
 import {ProcessWorkspace,RiskWorkspace,RuleAdmin,RiskCriteriaAdmin} from "./Governance";
+import {WorkflowStudio,WorkflowWork,workflowStudio} from "./Workflow";
 import {AccessAdmin} from "./AccessAdmin";
 import {AccountPanel,SignIn} from "./Account";
 import {api,type Session,type Health as AccessHealth,message} from "./access-api";
@@ -24,9 +25,10 @@ async function get<T>(path:string):Promise<T>{const r=await fetch(path,{cache:"n
 function Badge({good,children}:{good:boolean;children:React.ReactNode}){return <span className={good?"badge good":"badge muted"}>{children}</span>}
 function Workspace({health,session,refreshSession}:{health:Health;session:Session|null;refreshSession:()=>Promise<void>}){
  const admin=location.pathname==="/admin";
+ const studioAccess=workflowStudio(session),workflowRead=!!session?.permissions.includes("core.workflow.read");
  const [key,setKey]=useState(""),[profile,setProfile]=useState(false),[newOwner,setNewOwner]=useState(""),[reason,setReason]=useState("");
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- const [view,setView]=useState(admin?["identity","modules","sources","health","catalog-settings","asset-rules","risk-criteria"].includes(location.hash.slice(1))&&session?.admin?location.hash.slice(1):"identity":"overview"),[search,setSearch]=useState("");
+ const [view,setView]=useState(admin?(studioAccess&&!session?.admin&&!health.identity_admin?"workflow-studio":location.hash==="#workflow-studio"&&studioAccess?"workflow-studio":["identity","modules","sources","health","catalog-settings","asset-rules","risk-criteria"].includes(location.hash.slice(1))&&session?.admin?location.hash.slice(1):"identity"):"overview"),[search,setSearch]=useState("");
  const [targetId,setTargetId]=useState("");
  useEffect(()=>{const listen=(event:Event)=>{const v=(event as CustomEvent<{view:string;id:string}>).detail;if(!admin&&["assets","services","processes","risks"].includes(v.view)){setTargetId(v.id);setView(v.view);setDetail(null);setSelected(null)}};window.addEventListener("nexora:navigate",listen);return()=>window.removeEventListener("nexora:navigate",listen)},[admin]);
  const [workspace,setWorkspace]=useState<Workspace|null>(null),[workspaceError,setWorkspaceError]=useState("");
@@ -34,16 +36,18 @@ function Workspace({health,session,refreshSession}:{health:Health;session:Sessio
  async function refresh(){setBusy(true);setError("");try{const health=await get<Health>("/api/v1/health");if(!session&&health.auth==="required"){setData({health,modules:[],demo:{environment:"synthetic",as_of:"",records:[],sources:[]}});return}const [modules,demo]=await Promise.all([get<{modules:Module[]}>("/api/v1/modules"),get<Demo>("/api/v1/demo")]);setData({health,modules:modules.modules,demo});}catch{setError("ارتباط با هسته برقرار نشد. اجرای سمت سرور را بررسی و دوباره تلاش کنید.");}finally{setBusy(false)}}
  useEffect(()=>{void refresh()},[session?.session]);
  async function openRecord(id:string){setSelected(null);setDetail(null);setDetailError("");try{const d=await get<Detail>("/api/v1/demo/"+encodeURIComponent(id));setDetail(d);setNewOwner(String(d.record.data.owner_role??""));setReason("")}catch{setDetailError("اطلاعات شناسنامه در دسترس نیست.")}}
- const nav=admin?[["identity","هویت و دسترسی"],["health","سلامت و عملیات"],...(session?.admin||health.auth!=="required"?[["modules","ثبت ماژول‌ها"],["sources","منابع داده نمونه"]]:[]),...(session?.admin?[["catalog-settings","منابع و الگوهای کاتالوگ"],["asset-rules","سیاست قواعد دارایی"],["risk-criteria","معیارهای ریسک"]]:[])]:[["overview","نمای کلی"],["assets",session?"دارایی‌ها":"دارایی‌های نمونه"],["services",session?"کاتالوگ سرویس":"سرویس‌های نمونه"],...(session?[["processes","فرایندها و فعالیت‌ها"],["risks","دفتر ریسک پایه"]]:[]),...(data?.modules.filter(m=>m.id!=="core"&&m.enabled).map(m=>["module-"+m.id,m.name])||[])];
+ const nav=admin?[...(session?.admin||health.identity_admin||health.auth!=="required"?[["identity","هویت و دسترسی"],["health","سلامت و عملیات"]]:[]),...(studioAccess?[["workflow-studio","فرایندساز و فرم‌ساز"]]:[]),...(session?.admin||health.auth!=="required"?[["modules","ثبت ماژول‌ها"],["sources","منابع داده نمونه"]]:[]),...(session?.admin?[["catalog-settings","منابع و الگوهای کاتالوگ"],["asset-rules","سیاست قواعد دارایی"],["risk-criteria","معیارهای ریسک"]]:[])]:[["overview","نمای کلی"],["assets",session?"دارایی‌ها":"دارایی‌های نمونه"],["services",session?"کاتالوگ سرویس":"سرویس‌های نمونه"],...(session?[["processes","فرایندها و فعالیت‌ها"],["risks","دفتر ریسک پایه"]]:[]),...(workflowRead?[["workflow-runs","گردش کار و اجراها"],["workflow-tasks","کارتابل وظایف"]]:[]),...(data?.modules.filter(m=>m.id!=="core"&&m.enabled).map(m=>["module-"+m.id,m.name])||[])];
  useEffect(()=>{setWorkspace(null);setWorkspaceError("");if(!view.startsWith("module-"))return;let cancelled=false;get<Workspace>("/api/v1/workspace/"+encodeURIComponent(view.slice(7))).then(w=>{if(!cancelled)setWorkspace(w)}).catch(()=>{if(!cancelled)setWorkspaceError("ماژول در دسترس نیست یا فعال نشده است.")});return()=>{cancelled=true}},[view]);
  const rows=data?.demo.records.filter(r=>(view==="assets"?r.type==="asset":view==="services"?r.type==="service":true)&&JSON.stringify(r).toLowerCase().includes(search.toLowerCase()))||[];
  return <div className="shell">
-  <aside><div className="brand"><div className="mark">ن</div><div><strong>نکسورا</strong><small>پلتفرم امنیت سایبری</small></div></div><div className="navtitle">{admin?"پنل مدیریت":"میز کار عملیات"}</div>{nav.map(([key,label])=><button key={key} className={view===key?"nav active":"nav"} onClick={()=>{if(admin)history.replaceState(null,"","/admin#"+key);setView(key);setTargetId("");setSearch("");setDetail(null);setSelected(null)}}>{label}</button>)}<div className="sidefoot">نسخه توسعه ۰٫۶٫۱<br/>استقرار محلی</div></aside>
+  <aside><div className="brand"><div className="mark">ن</div><div><strong>نکسورا</strong><small>پلتفرم امنیت سایبری</small></div></div><div className="navtitle">{admin?"پنل مدیریت":"میز کار عملیات"}</div>{nav.map(([key,label])=><button key={key} className={view===key?"nav active":"nav"} onClick={()=>{if(admin)history.replaceState(null,"","/admin#"+key);setView(key);setTargetId("");setSearch("");setDetail(null);setSelected(null)}}>{label}</button>)}<div className="sidefoot">نسخه توسعه ۰٫۷٫۰<br/>استقرار محلی</div></aside>
   <div className="work"><header><div><span className="eyebrow">نکسورا / {admin?"مدیریت پلتفرم":"عملیات امنیتی"}</span><h1>{nav.find(n=>n[0]===view)?.[1]}</h1></div><div className="head-actions">{session&&<button onClick={()=>setProfile(true)}>{session.name} ▾</button>}<a className="link" href={admin?"/":"/admin"}>{admin?"پنل عملیاتی":"پنل مدیریت"} ↗</a><button onClick={refresh} disabled={busy}>{busy?"در حال دریافت…":"به‌روزرسانی"}</button></div></header>
   {view!=="identity"&&<div className="notice">محیط توسعه محلی • داده ساختگی • سیاست‌های دسترسی در مسیرهای فعلی اجرا می‌شوند.</div>}
   {error&&<div role="alert" className="error">{error}</div>}
   {busy&&!data&&<p>در حال اتصال به هسته…</p>}
   {data&&<>
+  {session&&studioAccess&&admin&&view==="workflow-studio"&&<WorkflowStudio session={session}/>}
+  {session&&workflowRead&&!admin&&["workflow-runs","workflow-tasks"].includes(view)&&<WorkflowWork key={view} session={session} queue={view==="workflow-tasks"}/>}
   {admin&&view==="identity"&&<AccessAdmin health={data.health as AccessHealth} session={session} bootstrapKey={key} setBootstrapKey={setKey}/>}
   {(view==="overview"||view==="health")&&<><div className="metrics"><section><small>سمت سرور</small><strong>آماده</strong><Badge good>پاسخ واقعی رابط برنامه‌نویسی</Badge></section><section><small>پایگاه داده</small><strong>{translate(data.health.database.status)}</strong><small>نسخه ساختار: {data.health.database.schema_version??"—"}</small></section><section><small>پروفایل انتخابی</small><strong>{translate(data.health.profile)}</strong><small>{data.modules.filter(m=>m.installed).length} بسته نصب‌شده</small></section><section><small>کاگنیا و هوش مصنوعی</small><strong>متصل نیست</strong><small>در مراحل بعدی</small></section></div><p className="fine">آخرین بررسی سلامت: {time(data.health.checked_at)} | نسخه هسته: <bdi>{data.health.version}</bdi></p></>}
   {session&&view==="overview"&&<CatalogOverview navigate={v=>{setTargetId("");setView(v)}}/>}
@@ -71,7 +75,7 @@ function App(){
  useEffect(()=>{void refresh()},[]);
  if(!ready||!health)return <div className="startup"><h2>نکسورا</h2><p>{error||"در حال اتصال به هسته…"}</p>{error&&<button onClick={()=>void refresh()}>تلاش مجدد</button>}</div>;
  if(health.auth==="required"&&(session?.must_change||(!session&&location.pathname!=="/admin")))return <SignIn session={session} refresh={refresh}/>;
- if(location.pathname==="/admin"&&session&&!session.admin&&!health.identity_admin)return <div className="startup"><p>به پنل مدیریت دسترسی ندارید.</p><a href="/">بازگشت به میز کار</a></div>;
+ if(location.pathname==="/admin"&&session&&!session.admin&&!health.identity_admin&&!workflowStudio(session))return <div className="startup"><p>به پنل مدیریت دسترسی ندارید.</p><a href="/">بازگشت به میز کار</a></div>;
  return <Workspace health={health} session={session} refreshSession={refresh}/>;
 }
 createRoot(document.getElementById("root")!).render(<App/>);
